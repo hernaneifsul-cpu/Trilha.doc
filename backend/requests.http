@@ -1,0 +1,20 @@
+### Cadastro da imobiliária (cria o gestor e já abre a sessão)
+POST http://localhost:3333/api/auth/registrar
+Content-Type: application/json
+
+{ "imobiliaria": "Duarte & Bastos", "nome": "Marina Duarte", "email": "marina@duarte.com.br", "senha": "senha-segura-1" }
+
+### Login
+POST http://localhost:3333/api/auth/login
+Content-Type: application/json
+
+{ "email": "marina@duarte.com.br", "senha": "senha-segura-1" }
+
+### Sessão atual
+GET http://localhost:3333/api/auth/me
+
+### Criar corretor (só gestor)
+POST http://localhost:3333/api/usuarios
+Content-Type: application/json
+
+{ "nome": "Paulo Ferraz", "email": "paulo@duarte.com.br", "senhaProvisoria": "provisoria-1" }

@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PapelUsuario {
+  CORRETOR
+  GESTOR
+}
+enum StatusNegociacao {
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+enum PapelParte {
+  COMPRADOR
+  VENDEDOR
+}
+enum ParteChecklist {
+  COMPRADOR
+  VENDEDOR
+  IMOVEL
+  NEGOCIACAO
+}
+enum StatusItem {
+  PENDENTE
+  ENVIADO
+  APROVADO
+  REJEITADO
+  DISPENSADO
+}
+enum TipoImovel {
+  APARTAMENTO
+  CASA
+  TERRENO
+  OUTRO
+}
+
+enum TipoEvento {
+  NEGOCIACAO_CRIADA
+  ETAPA_AVANCADA
+  ETAPA_RETORNADA
+  RESPONSAVEL_ALTERADO
+  PESSOA_ADICIONADA
+  PESSOA_REMOVIDA
+  ARQUIVO_ENVIADO
+  ITEM_APROVADO
+  ITEM_REJEITADO
+  EMISSAO_ALTERADA
+  NOTA_ADICIONADA
+  NEGOCIACAO_CANCELADA
+  ITEM_ADICIONADO
+  ITEM_DISPENSADO
+  ITEM_REATIVADO
+}
+
+model Imobiliaria {
+  id         String   @id @default(uuid())
+  nome       String
+  criadoEm   DateTime @default(now()) @db.Timestamptz
+  usuarios   Usuario[]
+  pessoas    Pessoa[]
+  imoveis    Imovel[]
+  negociacoes Negociacao[]
+  tipos      TipoNegocio[]
+}
+
+model Usuario {
+  id             String       @id @default(uuid())
+  imobiliariaId  String
+  nome           String
+  email          String       @unique
+  senhaHash      String
+  papel          PapelUsuario
+  trocarSenha    Boolean      @default(false)
+  ativo          Boolean      @default(true)
+  criadoEm       DateTime     @default(now()) @db.Timestamptz
+  imobiliaria    Imobiliaria  @relation(fields: [imobiliariaId], references: [id])
+  negociacoes    Negociacao[] @relation("Responsavel")
+  eventos        EventoHistorico[]
+  arquivos       Arquivo[]
+
+  @@index([imobiliariaId])
+}
+
+model Pessoa {
+  id            String   @id @default(uuid())
+  imobiliariaId String
+  nome          String
+  cpf           String?
+  email         String?
+  telefone      String?
+  criadoEm      DateTime @default(now()) @db.Timestamptz
+  imobiliaria   Imobiliaria @relation(fields: [imobiliariaId], references: [id])
+  partes        NegociacaoParte[]
+
+  @@index([imobiliariaId])
+}
+
+model Imovel {
+  id            String     @id @default(uuid())
+  imobiliariaId String
+  endereco      String
+  matricula     String?
+  tipo          TipoImovel @default(APARTAMENTO)
+  criadoEm      DateTime   @default(now()) @db.Timestamptz
+  imobiliaria   Imobiliaria @relation(fields: [imobiliariaId], references: [id])
+  negociacoes   Negociacao[]
+
+  @@index([imobiliariaId])
+}
+
+model Negociacao {
+  id                  String           @id @default(uuid())
+  imobiliariaId       String
+  responsavelId       String
+  imovelId            String
+  tipoId              String
+  status              StatusNegociacao @default(EM_ANDAMENTO)
+  etapaAtual          Int              @default(1)
+  motivoCancelamento  String?
+  criadoEm            DateTime         @default(now()) @db.Timestamptz
+  atualizadoEm        DateTime         @updatedAt @db.Timestamptz
+  imobiliaria         Imobiliaria      @relation(fields: [imobiliariaId], references: [id])
+  responsavel         Usuario          @relation("Responsavel", fields: [responsavelId], references: [id])
+  imovel              Imovel           @relation(fields: [imovelId], references: [id])
+  tipo                TipoNegocio      @relation(fields: [tipoId], references: [id])
+  etapaAtualRef       ModeloEtapa      @relation(fields: [etapaAtual], references: [ordem])
+  partes              NegociacaoParte[]
+  etapas              NegociacaoEtapa[]
+  itens               NegociacaoItem[]
+  eventos             EventoHistorico[]
+
+  @@index([imobiliariaId, status])
+  @@index([responsavelId, status])
+}
+
+model NegociacaoParte {
+  id            String     @id @default(uuid())
+  negociacaoId  String
+  pessoaId      String
+  papel         PapelParte
+  negociacao    Negociacao @relation(fields: [negociacaoId], references: [id])
+  pessoa        Pessoa     @relation(fields: [pessoaId], references: [id])
+
+  @@unique([negociacaoId, pessoaId, papel])
+}
+
+// Etapas fixas da trilha (seed): 1 a 6.
+model ModeloEtapa {
+  ordem       Int          @id
+  nome        String
+  negociacoes Negociacao[]
+}
+
+// Registro de quando cada etapa foi iniciada e concluída em uma negociação.
+model NegociacaoEtapa {
+  id           String     @id @default(uuid())
+  negociacaoId String
+  ordem        Int
+  iniciadaEm   DateTime   @default(now()) @db.Timestamptz
+  concluidaEm  DateTime?  @db.Timestamptz
+  negociacao   Negociacao @relation(fields: [negociacaoId], references: [id])
+
+  @@index([negociacaoId, ordem])
+}
+
+// Tipo de negociação da imobiliária (os três tipos de fábrica são criados no cadastro).
+// chavePadrao marca os tipos de fábrica: é a base do "restaurar padrão".
+model TipoNegocio {
+  id            String      @id @default(uuid())
+  imobiliariaId String
+  nome          String
+  chavePadrao   String?
+  ativo         Boolean     @default(true)
+  criadoEm      DateTime    @default(now()) @db.Timestamptz
+  imobiliaria   Imobiliaria @relation(fields: [imobiliariaId], references: [id])
+  itens         ModeloItem[]
+  negociacoes   Negociacao[]
+
+  @@unique([imobiliariaId, nome])
+  @@index([imobiliariaId])
+}
+
+// Checklist-modelo de um tipo. Copiado para NegociacaoItem na criação da negociação.
+model ModeloItem {
+  id           String         @id @default(uuid())
+  tipoId       String
+  etapa        Int
+  parte        ParteChecklist
+  nome         String
+  obrigatorio  Boolean        @default(true)
+  validadeDias Int?
+  ativo        Boolean        @default(true)
+  tipo         TipoNegocio    @relation(fields: [tipoId], references: [id])
+
+  @@unique([tipoId, etapa, parte, nome])
+}
+
+model NegociacaoItem {
+  id            String         @id @default(uuid())
+  negociacaoId  String
+  etapa         Int
+  parte         ParteChecklist
+  nome          String
+  obrigatorio   Boolean        @default(true)
+  validadeDias  Int?
+  status        StatusItem     @default(PENDENTE)
+  motivoRejeicao String?
+  motivoDispensa  String?
+  avulso          Boolean        @default(false)
+  dataEmissao   DateTime?      @db.Date
+  negociacao    Negociacao     @relation(fields: [negociacaoId], references: [id])
+  arquivos      Arquivo[]
+
+  @@index([negociacaoId, etapa])
+}
+
+model Arquivo {
+  id            String   @id @default(uuid())
+  itemId        String
+  enviadoPorId  String
+  nomeOriginal  String
+  caminho       String
+  mimeType      String
+  tamanhoBytes  Int
+  enviadoEm     DateTime @default(now()) @db.Timestamptz
+  item          NegociacaoItem @relation(fields: [itemId], references: [id])
+  enviadoPor    Usuario  @relation(fields: [enviadoPorId], references: [id])
+
+  @@index([itemId])
+}
+
+// Imutável: trigger no banco bloqueia UPDATE e DELETE (ver prisma/sql/imutabilidade.sql).
+model EventoHistorico {
+  id           String     @id @default(uuid())
+  negociacaoId String
+  usuarioId    String
+  tipo         TipoEvento
+  descricao    String
+  dados        Json?
+  criadoEm     DateTime   @default(now()) @db.Timestamptz
+  negociacao   Negociacao @relation(fields: [negociacaoId], references: [id])
+  usuario      Usuario    @relation(fields: [usuarioId], references: [id])
+
+  @@index([negociacaoId, criadoEm])
+}
