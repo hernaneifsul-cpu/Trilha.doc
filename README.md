@@ -152,4 +152,4 @@ trilhadoc/
 
 ## Limites do MVP
 
-Fora do escopo desta versão: recuperação de senha por e-mail, desativação de corretores pela interface, tela para editar os checklists-modelo, armazenamento em nuvem e integrações externas. A estrutura (imobiliária, perfis, eventos tipados e a interface de armazenamento) já está preparada para recebê-los.
+Fora do escopo desta versão: armazenamento em nuvem.
